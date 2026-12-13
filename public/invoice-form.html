@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>New Invoice — Invoicer</title>
+<link rel="stylesheet" href="/assets/app.css?v=3">
+<style>
+  .layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; align-items: start; }
+  @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
+  .side { position: sticky; top: 24px; }
+
+  .section { margin-bottom: 28px; }
+  .section-title {
+    font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--accent-d); margin-bottom: 12px; padding-bottom: 8px;
+    border-bottom: 2px solid #eef2ff;
+  }
+  .section-title .right { float: right; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--muted); font-size: 12px; }
+
+  .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+  .fgrid .full { grid-column: 1 / -1; }
+  .fgrid.three { grid-template-columns: 1fr 1fr 1fr; }
+  @media (max-width: 640px) { .fgrid, .fgrid.three { grid-template-columns: 1fr; } }
+  .fgrid label { margin-bottom: 0; }
+  .flabel { font-size: 11.5px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 5px; }
+  .flabel .req { color: var(--red); }
+  .fin { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 9px; font-size: 14px; font-family: inherit; background: #fff; transition: border-color .15s, box-shadow .15s; }
+  .fin:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.12); }
+  .fin::placeholder { color: #b6c0cf; }
+
+  /* items */
+  .items-card { border: 1.5px solid var(--border); border-radius: 12px; overflow: hidden; }
+  .items-head, .item-row {
+    display: grid; grid-template-columns: 1fr 76px 110px 84px 120px 36px; gap: 8px; align-items: center;
+    padding: 8px 12px;
+  }
+  .items-head { background: #f8fafc; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+  .items-head .r, .item-row .r { text-align: right; }
+  .item-row { border-top: 1px solid #eef2f7; background: #fff; }
+  .item-row .fin { padding: 8px 10px; font-size: 13.5px; }
+  .item-row .amt { text-align: right; font-weight: 700; color: var(--accent-d); font-size: 13.5px; white-space: nowrap; }
+  .del-btn { border: none; background: none; color: #cbd5e1; font-size: 15px; cursor: pointer; padding: 6px; border-radius: 6px; }
+  .del-btn:hover { background: var(--red-bg); color: var(--red-tx); }
+  #addItem {
+    width: 100%; margin-top: 10px; padding: 11px; border: 1.5px dashed var(--border);
+    border-radius: 10px; background: transparent; color: var(--muted);
+    font-size: 13.5px; font-weight: 600; cursor: pointer; font-family: inherit; transition: all .15s;
+  }
+  #addItem:hover { border-color: var(--accent); color: var(--accent-d); background: #f5f7ff; }
+
+  /* summary */
+  .summary { background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 22px; box-shadow: var(--shadow); }
+  .summary h3 { font-size: 15px; font-weight: 800; margin-bottom: 16px; }
+  .srow { display: flex; justify-content: space-between; align-items: center; padding: 7px 0; font-size: 14px; color: #334155; }
+  .srow .k { font-weight: 500; }
+  .srow .v { font-weight: 700; }
+  .srow.total { border-top: 2px solid var(--border); margin-top: 8px; padding-top: 14px; font-size: 19px; font-weight: 800; color: var(--accent-d); }
+  .srow.total .v { font-size: 24px; letter-spacing: -.02em; }
+  .discount-in { width: 96px; padding: 6px 10px; border: 1.5px solid var(--border); border-radius: 8px; font-size: 13.5px; text-align: right; font-family: inherit; }
+  .discount-in:focus { outline: none; border-color: var(--accent); }
+  .actions { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
+  .actions .btn { padding: 12px; font-size: 14px; }
+
+  .cust-bar { display: flex; gap: 8px; margin-bottom: 14px; }
+  .cust-bar select { flex: 1; padding: 9px 11px; border: 1.5px solid var(--border); border-radius: 9px; font-size: 13.5px; font-family: inherit; background: #fff; }
+  .cust-bar select:focus { outline: none; border-color: var(--accent); }
+  .mini-btn { border: 1.5px solid var(--border); background: #fff; border-radius: 9px; padding: 0 12px; font-size: 15px; cursor: pointer; color: var(--muted); }
+  .mini-btn:hover { border-color: var(--accent); color: var(--accent-d); }
+  .notes-area { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 9px; font-size: 14px; font-family: inherit; min-height: 76px; resize: vertical; }
+  .notes-area:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.12); }
+  .check-row { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; color: var(--muted); font-weight: 500; }
+  .check-row input { width: auto; accent-color: var(--accent); }
+  .save-cust { color: var(--accent-d); font-weight: 600; }
+</style>
+</head>
+<body>
+<div class="wrap" style="max-width:1240px">
+  <div class="page-title">
+    <span id="formTitle">New Invoice</span>
+    <span class="sub">Fill in the details — totals update live</span>
+    <span class="actions"><a class="btn ghost" href="/invoices">← Back</a></span>
+  </div>
+
+  <form id="invoiceForm">
+    <div class="layout">
+      <div>
+        <!-- CUSTOMER -->
+        <div class="card section">
+          <div class="section-title">Customer</div>
+          <div class="cust-bar">
+            <select id="customerSelect"><option value="">＋ Choose saved customer…</option></select>
+            <button type="button" class="mini-btn" id="newCustBtn" title="Quick add customer">＋</button>
+          </div>
+          <div class="fgrid three">
+            <div><span class="flabel">Customer name <span class="req">*</span></span><input class="fin" name="cust_name" required autocomplete="off" placeholder="e.g. Acme Corp"></div>
+            <div><span class="flabel">Email</span><input class="fin" name="cust_email" type="email" placeholder="name@company.com"></div>
+            <div><span class="flabel">WhatsApp</span><input class="fin" name="cust_phone" placeholder="+91 98765 43210"></div>
+            <div class="full"><span class="flabel">Address</span><input class="fin" name="cust_address" placeholder="Street, city, state, PIN"></div>
+            <div><span class="flabel">GST / Tax ID</span><input class="fin" name="cust_gst" placeholder="Optional"></div>
+          </div>
+        </div>
+
+        <!-- ITEMS -->
+        <div class="card section">
+          <div class="section-title">Line items</div>
+          <div class="items-card">
+            <div class="items-head">
+              <span>Description</span><span class="r">Qty</span><span class="r">Rate</span><span class="r">Tax %</span><span class="r">Amount</span><span></span>
+            </div>
+            <div id="itemsBody"></div>
+          </div>
+          <button type="button" id="addItem">+ Add line item</button>
+        </div>
+
+        <!-- NOTES -->
+        <div class="card section">
+          <div class="section-title">Notes &amp; terms</div>
+          <textarea class="notes-area" name="notes" placeholder="Payment instructions, bank details, thank-you note…"></textarea>
+          <label class="check-row"><input type="checkbox" id="saveCustomer"> <span class="save-cust">Save this customer</span> to my customer list</label>
+        </div>
+      </div>
+
+      <!-- SIDE -->
+      <div class="side">
+        <div class="summary">
+          <h3>Invoice</h3>
+          <div class="fgrid" style="grid-template-columns:1fr 1fr;gap:12px">
+            <div><span class="flabel">Issue date</span><input class="fin" type="date" name="issue_date"></div>
+            <div><span class="flabel">Due date</span><input class="fin" type="date" name="due_date"></div>
+          </div>
+          <div style="margin-top:12px">
+            <span class="flabel">Currency</span>
+            <select class="fin" name="currency" id="currencySel"></select>
+          </div>
+          <div style="margin-top:12px">
+            <span class="flabel">Payment link</span>
+            <input class="fin" name="payment_link" placeholder="UPI / Razorpay / Stripe URL">
+            <div class="hint" style="margin-top:4px">Shown on the PDF and in the WhatsApp message.</div>
+          </div>
+
+          <div style="margin-top:18px">
+            <div class="srow"><span class="k">Subtotal</span><span class="v" id="sumSub">—</span></div>
+            <div class="srow"><span class="k">Tax</span><span class="v" id="sumTax">—</span></div>
+            <div class="srow"><span class="k">Discount</span><input class="discount-in" type="number" name="discount" min="0" step="0.01" value="0"></div>
+            <div class="srow total"><span>Total</span><span class="v" id="sumTotal">—</span></div>
+          </div>
+
+          <div class="actions">
+            <button type="submit" class="btn primary" id="saveBtn">Save Draft</button>
+            <button type="button" class="btn whatsapp" id="sendBtn">⚡ Save &amp; Send — Email + WhatsApp</button>
+            <button type="button" class="btn ghost" id="saveMarkBtn">Save &amp; Mark as Sent</button>
+          </div>
+        </div>
+
+        <div class="summary" style="margin-top:16px;padding:18px">
+          <div class="section-title" style="margin-bottom:10px">Your business</div>
+          <div class="fgrid" style="grid-template-columns:1fr;gap:10px">
+            <div><span class="flabel">Name *</span><input class="fin" name="biz_name" required></div>
+            <div><span class="flabel">Address</span><input class="fin" name="biz_address"></div>
+            <div class="fgrid" style="grid-template-columns:1fr 1fr;gap:10px">
+              <div><span class="flabel">Phone</span><input class="fin" name="biz_phone"></div>
+              <div><span class="flabel">Email</span><input class="fin" name="biz_email" type="email"></div>
+            </div>
+            <div><span class="flabel">GST / Tax ID</span><input class="fin" name="biz_gst"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </form>
+</div>
+
+<!-- quick-add customer modal -->
+<div class="modal hidden" id="custModal">
+  <div class="modal-box">
+    <div class="modal-head"><h3>Quick add customer</h3><button class="btn ghost" onclick="document.getElementById('custModal').classList.add('hidden')">✕</button></div>
+    <form id="quickCustForm">
+      <div class="fgrid" style="grid-template-columns:1fr">
+        <div><span class="flabel">Name *</span><input class="fin" id="qc_name" required></div>
+        <div class="fgrid" style="grid-template-columns:1fr 1fr">
+          <div><span class="flabel">Email</span><input class="fin" id="qc_email" type="email"></div>
+          <div><span class="flabel">Phone</span><input class="fin" id="qc_phone"></div>
+        </div>
+        <div><span class="flabel">Address</span><input class="fin" id="qc_address"></div>
+        <div><span class="flabel">GST</span><input class="fin" id="qc_gst"></div>
+      </div>
+      <button class="btn primary block mt" type="submit">Save &amp; use</button>
+    </form>
+  </div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="/assets/ui.js?v=3"></script>
+<script>
+const editId = new URLSearchParams(location.search).get('id');
+let meta, customers = [];
+const form = $('#invoiceForm');
+const TAX_RATES = [0, 5, 12, 18, 28];
+
+function addItemRow(it = {}) {
+  const row = document.createElement('div');
+  row.className = 'item-row';
+  row.innerHTML = `
+    <input class="fin" name="desc" placeholder="Item or service description" value="${it.description || ''}" list="descList">
+    <input class="fin r" name="qty" type="number" min="0" step="0.01" value="${it.quantity ?? 1}">
+    <input class="fin r" name="rate" type="number" min="0" step="0.01" value="${it.rate ?? 0}">
+    <input class="fin r" name="tax" type="number" min="0" step="0.01" value="${it.taxPercent ?? 0}" list="taxList" placeholder="18">
+    <div class="amt"></div>
+    <button type="button" class="del-btn" title="Remove">✕</button>`;
+  $('#itemsBody').appendChild(row);
+  row.querySelectorAll('input').forEach((i) => i.addEventListener('input', () => { updateLine(row); recalc(); }));
+  row.querySelector('.del-btn').addEventListener('click', () => { row.remove(); recalc(); });
+  row.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && row === $('#itemsBody').lastElementChild && e.target.name !== 'desc') {
+      e.preventDefault(); addItemRow();
+      $('#itemsBody').lastElementChild.querySelector('[name=desc]').focus();
+    }
+  });
+  updateLine(row); recalc();
+}
+function updateLine(row) {
+  const q = parseFloat(row.querySelector('[name=qty]').value) || 0;
+  const r = parseFloat(row.querySelector('[name=rate]').value) || 0;
+  row.querySelector('.amt').textContent = money(q * r, form.currency.value || 'INR');
+}
+function collectItems() {
+  return $$('#itemsBody .item-row').map((row) => ({
+    description: row.querySelector('[name=desc]').value,
+    quantity: parseFloat(row.querySelector('[name=qty]').value) || 0,
+    rate: parseFloat(row.querySelector('[name=rate]').value) || 0,
+    taxPercent: parseFloat(row.querySelector('[name=tax]').value) || 0,
+  })).filter((i) => i.description.trim());
+}
+function recalc() {
+  const cur = form.currency.value || 'INR';
+  let sub = 0, tax = 0;
+  $$('#itemsBody .item-row').forEach(updateLine);
+  for (const i of collectItems()) {
+    const base = i.quantity * i.rate;
+    sub += base; tax += base * (i.taxPercent / 100);
+  }
+  const disc = parseFloat(form.discount.value) || 0;
+  $('#sumSub').textContent = money(sub, cur);
+  $('#sumTax').textContent = money(tax, cur);
+  $('#sumTotal').textContent = money(sub + tax - disc, cur);
+}
+
+const set = (n, v) => { const el = form.querySelector(`[name=${n}]`); if (el) el.value = v ?? ''; };
+function fillCustomer(c) {
+  if (!c) return;
+  set('cust_name', c.name); set('cust_email', c.email); set('cust_phone', c.phone);
+  set('cust_address', c.address); set('cust_gst', c.gst);
+}
+async function maybeSaveCustomer() {
+  if (!$('#saveCustomer').checked) return;
+  const c = { name: form.cust_name.value, email: form.cust_email.value, phone: form.cust_phone.value, address: form.cust_address.value, gst: form.cust_gst.value };
+  if (c.name) await api('/api/customers', { method: 'POST', body: c }).catch(() => {});
+}
+async function buildBody() {
+  if (!form.checkValidity()) { form.reportValidity(); return null; }
+  const fd = new FormData(form);
+  const body = {
+    currency: fd.get('currency'), issue_date: fd.get('issue_date'), due_date: fd.get('due_date') || null,
+    discount: parseFloat(fd.get('discount')) || 0, payment_link: fd.get('payment_link') || null,
+    notes: fd.get('notes'),
+    business: { name: fd.get('biz_name'), address: fd.get('biz_address'), phone: fd.get('biz_phone'), email: fd.get('biz_email'), gst: fd.get('biz_gst') },
+    customer: { name: fd.get('cust_name'), email: fd.get('cust_email'), phone: fd.get('cust_phone'), address: fd.get('cust_address'), gst: fd.get('cust_gst') },
+    items: collectItems(),
+  };
+  if (!body.items.length) { toast('Add at least one item', true); return null; }
+  return body;
+}
+async function save(mode) {
+  const body = await buildBody(); if (!body) return;
+  const inv = editId ? await api(`/api/invoices/${editId}`, { method: 'PATCH', body })
+                     : await api('/api/invoices', { method: 'POST', body });
+  await maybeSaveCustomer();
+  if (mode === 'send') {
+    toast(`Sending ${inv.number}…`);
+    const { results } = await api(`/api/invoices/${inv.id}/send`, { method: 'POST', body: { channel: 'both' } });
+    const msgs = [];
+    if (results.email?.ok) msgs.push('email sent');
+    else if (results.email) msgs.push(`email failed (${results.email.error})`);
+    if (results.whatsapp?.mode === 'cloud-api') msgs.push('WhatsApp sent');
+    else if (results.whatsapp?.url) { msgs.push('WhatsApp opened — press send'); window.open(results.whatsapp.url, '_blank'); }
+    else if (results.whatsapp) msgs.push(`WhatsApp failed (${results.whatsapp.error})`);
+    toast(`${inv.number}: ${msgs.join(' · ') || 'nothing sent'}`, msgs.some((m) => m.includes('failed')));
+  } else if (mode === 'sent') {
+    await api(`/api/invoices/${inv.id}/status`, { method: 'PATCH', body: { status: 'sent' } });
+    toast(`${inv.number} marked as sent`);
+  } else {
+    toast(`Invoice ${inv.number} saved`);
+  }
+  location.href = `/invoice?id=${inv.id}`;
+}
+
+form.addEventListener('submit', async (e) => { e.preventDefault(); try { await save('draft'); } catch (err) { toast(err.message, true); } });
+$('#sendBtn').addEventListener('click', async () => { try { await save('send'); } catch (err) { toast(err.message, true); } });
+$('#saveMarkBtn').addEventListener('click', async () => { try { await save('sent'); } catch (err) { toast(err.message, true); } });
+$('#addItem').addEventListener('click', () => addItemRow());
+form.addEventListener('input', (e) => { if (e.target.name === 'discount' || e.target.name === 'currency') recalc(); });
+$('#customerSelect').addEventListener('change', (e) => fillCustomer(customers.find((c) => String(c._id) === e.target.value)));
+
+$('#newCustBtn').addEventListener('click', () => $('#custModal').classList.remove('hidden'));
+$('#quickCustForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { name: $('#qc_name').value, email: $('#qc_email').value, phone: $('#qc_phone').value, address: $('#qc_address').value, gst: $('#qc_gst').value };
+  try {
+    const c = await api('/api/customers', { method: 'POST', body });
+    customers.push(c);
+    $('#customerSelect').innerHTML += `<option value="${c._id}" selected>${c.name}</option>`;
+    fillCustomer(c); $('#custModal').classList.add('hidden'); e.target.reset();
+    toast('Customer added');
+  } catch (err) { toast(err.message, true); }
+});
+
+(async () => {
+  await initNav(editId ? 'invoices' : 'new');
+  meta = await getMeta();
+  $('#currencySel').innerHTML = currencyOptions(meta.defaultCurrency);
+  set('biz_name', meta.business.name); set('biz_address', meta.business.address);
+  set('biz_phone', meta.business.phone); set('biz_email', meta.business.email); set('biz_gst', meta.business.gst);
+  set('issue_date', new Date().toISOString().slice(0, 10));
+  form.payment_link.value = meta.defaultPaymentLink || '';
+
+  customers = await api('/api/customers');
+  $('#customerSelect').innerHTML += customers.map((c) =>
+    `<option value="${c._id}">${c.name}${c.email ? ' — ' + c.email : ''}</option>`).join('');
+
+  const taxDl = document.createElement('datalist'); taxDl.id = 'taxList';
+  taxDl.innerHTML = TAX_RATES.map((r) => `<option value="${r}">`).join('');
+  document.body.appendChild(taxDl);
+
+  addItemRow(); addItemRow();
+
+  if (editId) {
+    const inv = await api(`/api/invoices/${editId}`);
+    $('#formTitle').textContent = `Edit ${inv.number}`;
+    $('#saveBtn').textContent = 'Update Invoice';
+    set('issue_date', inv.issue_date); set('due_date', inv.due_date);
+    form.currency.value = inv.currency; form.discount.value = inv.discount;
+    form.payment_link.value = inv.payment_link || '';
+    set('notes', inv.notes);
+    Object.entries(inv.business || {}).forEach(([k, v]) => set('biz_' + k, v));
+    Object.entries(inv.customer || {}).forEach(([k, v]) => set('cust_' + k, v));
+    $('#itemsBody').innerHTML = '';
+    (inv.items || []).forEach(addItemRow);
+    if (!inv.items?.length) addItemRow();
+  }
+  recalc();
+})();
+</script>
+</body>
+</html>

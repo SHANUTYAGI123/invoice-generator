@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice — Invoicer</title>
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head>
+<body>
+<div class="wrap">
+  <div class="page-title">
+    <span id="invTitle">Invoice</span>
+    <span id="invBadge"></span>
+    <span style="margin-left:auto" class="flex">
+      <a class="btn ghost" href="/invoices">← Invoices</a>
+      <a class="btn ghost" id="pdfBtn" href="#" target="_blank">PDF</a>
+    </span>
+  </div>
+
+  <div class="card" id="detailCard"><div class="empty">Loading…</div></div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="/assets/ui.js?v=2"></script>
+<script>
+const id = new URLSearchParams(location.search).get('id');
+let inv = null;
+
+async function load() {
+  inv = await api(`/api/invoices/${id}`);
+  document.title = `${inv.number} — Invoicer`;
+  $('#invTitle').textContent = inv.number;
+  $('#invBadge').innerHTML = badge(inv.status);
+  $('#pdfBtn').href = `/api/invoices/${id}/pdf`;
+
+  const c = inv.customer || {}, b = inv.business || {};
+  $('#detailCard').innerHTML = `
+    <div class="inv-head">
+      <div>
+        <h2 style="font-size:20px">${b.name || 'Business'}</h2>
+        <div class="muted">${[b.address, b.phone, b.email, b.gst && 'GST: ' + b.gst].filter(Boolean).join('<br>')}</div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:26px;font-weight:800;color:var(--blue)">${money(inv.total, inv.currency)}</div>
+        <div class="muted">Issued ${fmtDate(inv.issue_date)} · Due ${fmtDate(inv.due_date)}</div>
+      </div>
+    </div>
+
+    <div class="inv-meta">
+      <div><h4>Bill To</h4><b>${c.name || '—'}</b><br>
+        <span class="muted">${[c.address, c.phone && 'Ph: ' + c.phone, c.email, c.gst && 'GST: ' + c.gst].filter(Boolean).join('<br>')}</span></div>
+      <div><h4>Payment</h4>
+        ${inv.payment_link ? `<a href="${inv.payment_link}" target="_blank">${inv.payment_link}</a><br>` : ''}
+        ${inv.payment_method ? `<span class="muted">Paid via ${inv.payment_method} on ${inv.payment_date || ''}</span>` : '<span class="muted">No payment recorded</span>'}
+      </div>
+    </div>
+
+    <table class="items">
+      <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Tax %</th><th style="text-align:right">Amount</th></tr></thead>
+      <tbody>${(inv.items || []).map((i) => `
+        <tr><td>${i.description}</td><td>${i.quantity}</td><td>${money(i.rate, inv.currency)}</td>
+        <td>${i.taxPercent}%</td><td style="text-align:right"><b>${money(i.quantity * i.rate, inv.currency)}</b></td></tr>`).join('')}
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div>Subtotal: <b>${money(inv.subtotal, inv.currency)}</b></div>
+      <div>Tax: <b>${money(inv.tax_total, inv.currency)}</b></div>
+      ${inv.discount ? `<div>Discount: <b>−${money(inv.discount, inv.currency)}</b></div>` : ''}
+      <div class="grand">Total: ${money(inv.total, inv.currency)}</div>
+    </div>
+    ${inv.notes ? `<p class="muted">Notes: ${inv.notes}</p>` : ''}
+
+    <div class="action-bar">
+      <button class="btn email" onclick="send('email')">✉ Email</button>
+      <button class="btn whatsapp" onclick="send('whatsapp')">WhatsApp</button>
+      <button class="btn success" onclick="send('both')">⚡ Send Both</button>
+      <button class="btn primary" onclick="markPaid()">Mark Paid</button>
+      <button class="btn ghost" onclick="setStatusPrompt()">Set Status</button>
+      <a class="btn ghost" href="/invoices/new?id=${inv.id}">Edit</a>
+      <button class="btn ghost" onclick="duplicate()">Duplicate</button>
+      <button class="btn danger" onclick="remove()">Delete</button>
+    </div>
+
+    <div class="pay-row">
+      <input id="payLink" placeholder="Payment link (UPI / Razorpay / Stripe)" value="${inv.payment_link || ''}">
+      <button class="btn ghost" onclick="savePayLink()">Save</button>
+    </div>
+
+    <div class="activity">
+      <b>Activity</b>
+      ${(inv.activity || []).map((a) => `<div>• ${a.created_at} — ${a.action}: ${a.detail}</div>`).join('') || '<div>No activity yet</div>'}
+    </div>`;
+}
+
+async function send(channel) {
+  try {
+    const { results } = await api(`/api/invoices/${id}/send`, { method: 'POST', body: { channel } });
+    const msgs = [];
+    if (results.email?.ok) msgs.push('email sent');
+    else if (results.email) msgs.push(`email failed (${results.email.error})`);
+    if (results.whatsapp?.mode === 'cloud-api') msgs.push('WhatsApp sent');
+    else if (results.whatsapp?.url) { msgs.push('WhatsApp opened — press send'); window.open(results.whatsapp.url, '_blank'); }
+    else if (results.whatsapp) msgs.push(`WhatsApp failed (${results.whatsapp.error})`);
+    toast(msgs.join(' · ') || 'Nothing sent', msgs.some((m) => m.includes('failed')));
+    load();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function markPaid() {
+  const method = prompt('Payment method (UPI, bank transfer, cash…):', 'UPI');
+  if (method === null) return;
+  const date = prompt('Payment date (YYYY-MM-DD):', new Date().toISOString().slice(0, 10));
+  if (date === null) return;
+  try {
+    await api(`/api/invoices/${id}/status`, { method: 'PATCH', body: { status: 'paid', payment_method: method || null, payment_date: date || null } });
+    toast('Marked as paid'); load();
+  } catch (e) { toast(e.message, true); }
+}
+
+async function setStatusPrompt() {
+  const s = prompt('Status (draft / sent / paid / overdue / cancelled):', inv.status);
+  if (!s) return;
+  try { await api(`/api/invoices/${id}/status`, { method: 'PATCH', body: { status: s.trim() } }); toast('Status updated'); load(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function savePayLink() {
+  try { await api(`/api/invoices/${id}/payment-link`, { method: 'PATCH', body: { payment_link: $('#payLink').value || null } }); toast('Saved'); load(); }
+  catch (e) { toast(e.message, true); }
+}
+
+async function duplicate() {
+  try {
+    const copy = await api(`/api/invoices/${id}/duplicate`, { method: 'POST' });
+    toast(`Duplicated as ${copy.number}`); location.href = `/invoice?id=${copy.id}`;
+  } catch (e) { toast(e.message, true); }
+}
+
+async function remove() {
+  if (!confirm(`Delete invoice ${inv.number}? This cannot be undone.`)) return;
+  try { await api(`/api/invoices/${id}`, { method: 'DELETE' }); location.href = '/invoices'; }
+  catch (e) { toast(e.message, true); }
+}
+
+(async () => { await initNav('invoices'); await load(); })();
+</script>
+</body>
+</html>

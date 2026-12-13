@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Customers — Invoicer</title>
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head>
+<body>
+<div class="wrap">
+  <div class="page-title">
+    Customers
+    <button class="btn primary" style="margin-left:auto" onclick="openModal()">+ Add Customer</button>
+  </div>
+  <div class="card">
+    <table class="list">
+      <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Address</th><th>GST</th><th></th></tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty hidden" id="empty">No customers yet</div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal">
+  <div class="modal-box">
+    <div class="modal-head"><h3 id="modalTitle">Add Customer</h3><button class="btn ghost" onclick="closeModal()">✕</button></div>
+    <form id="custForm">
+      <input type="hidden" id="custId">
+      <label>Name * <input id="c_name" required></label>
+      <div class="row">
+        <label>Email <input id="c_email" type="email"></label>
+        <label>Phone <input id="c_phone"></label>
+      </div>
+      <label>Address <input id="c_address"></label>
+      <label>GST / Tax ID <input id="c_gst"></label>
+      <button class="btn primary block mt" type="submit">Save</button>
+    </form>
+  </div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="/assets/ui.js?v=2"></script>
+<script>
+let customers = [];
+
+async function load() {
+  customers = await api('/api/customers');
+  $('#tbody').innerHTML = customers.map((c, idx) => `
+    <tr>
+      <td><b>${c.name}</b></td><td>${c.email || '—'}</td><td>${c.phone || '—'}</td>
+      <td class="muted">${c.address || '—'}</td><td class="muted">${c.gst || '—'}</td>
+      <td class="actions-cell">
+        <button class="btn ghost small" onclick="editIdx(${idx})">Edit</button>
+        <button class="btn danger small" onclick="del('${c._id}', '${(c.name || '').replace(/'/g, '')}')">Delete</button>
+      </td>
+    </tr>`).join('');
+  $('#empty').classList.toggle('hidden', customers.length > 0);
+}
+const editIdx = (i) => openModal(customers[i]);
+
+function openModal(c) {
+  $('#modalTitle').textContent = c ? 'Edit Customer' : 'Add Customer';
+  $('#custId').value = c?._id || '';
+  $('#c_name').value = c?.name || ''; $('#c_email').value = c?.email || '';
+  $('#c_phone').value = c?.phone || ''; $('#c_address').value = c?.address || '';
+  $('#c_gst').value = c?.gst || '';
+  $('#modal').classList.remove('hidden');
+}
+const closeModal = () => $('#modal').classList.add('hidden');
+$('#modal').addEventListener('click', (e) => { if (e.target.id === 'modal') closeModal(); });
+
+$('#custForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const body = { name: $('#c_name').value, email: $('#c_email').value, phone: $('#c_phone').value, address: $('#c_address').value, gst: $('#c_gst').value };
+  try {
+    const id = $('#custId').value;
+    await api(id ? `/api/customers/${id}` : '/api/customers', { method: id ? 'PATCH' : 'POST', body });
+    toast('Customer saved'); closeModal(); load();
+  } catch (err) { toast(err.message, true); }
+});
+
+async function del(id, name) {
+  if (!confirm(`Delete customer "${name || ''}"?`)) return;
+  try { await api(`/api/customers/${id}`, { method: 'DELETE' }); toast('Deleted'); load(); }
+  catch (e) { toast(e.message, true); }
+}
+
+(async () => { await initNav('customers'); await load(); })();
+</script>
+</body>
+</html>

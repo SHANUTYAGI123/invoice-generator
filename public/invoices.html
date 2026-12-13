@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoices — Invoicer</title>
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head>
+<body>
+<div class="wrap">
+  <div class="page-title">
+    Invoices
+    <a class="btn primary" href="/invoices/new" style="margin-left:auto">+ New Invoice</a>
+  </div>
+
+  <div class="card">
+    <div class="toolbar">
+      <input type="search" id="search" placeholder="Search by number or customer…">
+      <select id="statusFilter">
+        <option value="">All statuses</option>
+        <option>draft</option><option>sent</option><option>paid</option>
+        <option>overdue</option><option>cancelled</option>
+      </select>
+      <button class="btn ghost" id="refreshBtn">Refresh</button>
+    </div>
+    <table class="list">
+      <thead><tr>
+        <th>Number</th><th>Customer</th><th>Issued</th><th>Due</th><th>Total</th><th>Status</th><th>Sent via</th><th></th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+    <div class="empty hidden" id="empty">No invoices found</div>
+  </div>
+</div>
+<script src="/assets/ui.js?v=2"></script>
+<script>
+let invoices = [];
+const params = () => {
+  const p = new URLSearchParams();
+  if ($('#search').value.trim()) p.set('q', $('#search').value.trim());
+  if ($('#statusFilter').value) p.set('status', $('#statusFilter').value);
+  return p.toString();
+};
+
+async function load() {
+  const { invoices: list } = await api('/api/invoices?' + params());
+  invoices = list;
+  $('#tbody').innerHTML = list.map((i) => `
+    <tr data-id="${i.id}">
+      <td class="mono"><b>${i.number}</b></td>
+      <td>${i.customer_name || '—'}${i.customer_email ? `<br><span class="muted">${i.customer_email}</span>` : ''}</td>
+      <td>${fmtDate(i.issue_date)}</td>
+      <td>${fmtDate(i.due_date)}</td>
+      <td class="nowrap"><b>${money(i.total, i.currency)}</b></td>
+      <td>${badge(i.status)}</td>
+      <td class="muted">${Array.isArray(i.sent_via) ? i.sent_via.join(', ') : (i.sent_via || '—')}</td>
+      <td class="actions-cell" onclick="event.stopPropagation()">
+        <button class="btn whatsapp small" title="Send via Email + WhatsApp" onclick="quickSend(${i.id}, this)">⚡ Send</button>
+        <a class="btn ghost small" href="/invoice?id=${i.id}">Open</a>
+      </td>
+    </tr>`).join('');
+  $('#empty').classList.toggle('hidden', list.length > 0);
+  $$('#tbody tr').forEach((tr) => tr.addEventListener('click', () => location.href = `/invoice?id=${tr.dataset.id}`));
+}
+
+async function quickSend(id, btn) {
+  btn.disabled = true; btn.textContent = '…';
+  try {
+    const { results } = await api(`/api/invoices/${id}/send`, { method: 'POST', body: { channel: 'both' } });
+    const msgs = [];
+    if (results.email?.ok) msgs.push('email sent');
+    else if (results.email) msgs.push(`email failed (${results.email.error})`);
+    if (results.whatsapp?.mode === 'cloud-api') msgs.push('WhatsApp sent');
+    else if (results.whatsapp?.url) { msgs.push('WhatsApp opened — press send'); window.open(results.whatsapp.url, '_blank'); }
+    else if (results.whatsapp) msgs.push(`WhatsApp failed (${results.whatsapp.error})`);
+    toast(msgs.join(' · ') || 'Nothing sent', msgs.some((m) => m.includes('failed')));
+    load();
+  } catch (e) { toast(e.message, true); }
+  finally { btn.disabled = false; btn.textContent = '⚡ Send'; }
+}
+window.quickSend = quickSend;
+
+let deb;
+$('#search').addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(load, 300); });
+$('#statusFilter').addEventListener('change', load);
+$('#refreshBtn').addEventListener('click', load);
+
+(async () => { await initNav('invoices'); await load(); })();
+</script>
+</body>
+</html>

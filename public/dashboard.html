@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dashboard — Invoicer</title>
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head>
+<body>
+<div class="wrap">
+  <div class="page-title">
+    Dashboard
+    <a class="btn primary" href="/invoices/new" style="margin-left:auto">+ New Invoice</a>
+  </div>
+
+  <div class="stat-grid" id="stats"></div>
+
+  <div class="card">
+    <h3>Revenue — last 6 months</h3>
+    <div class="chart" id="chart"></div>
+    <div class="chart-legend">
+      <span><i style="background:#22c55e"></i>Paid</span>
+      <span><i style="background:#60a5fa"></i>Pending</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="flex" style="justify-content:space-between">
+      <h3 style="margin:0">Recent invoices</h3>
+      <a href="/invoices" class="muted">View all →</a>
+    </div>
+    <table class="list">
+      <thead><tr><th>Number</th><th>Customer</th><th>Date</th><th>Due</th><th>Total</th><th>Status</th></tr></thead>
+      <tbody id="recentBody"></tbody>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3>Integrations</h3>
+    <div class="pill-list" id="integrations"></div>
+    <p class="muted mt">Configure SMTP, WhatsApp API keys and business details in <a href="/settings">Settings</a>.</p>
+  </div>
+</div>
+<script src="/assets/ui.js?v=2"></script>
+<script>
+(async () => {
+  await initNav('dashboard');
+  const meta = await getMeta();
+  const { invoices, stats } = await api('/api/invoices');
+  const cur = meta.defaultCurrency;
+
+  const s = (label, val, cls = '') => `<div class="stat ${cls}"><div class="label">${label}</div><div class="value ${cls}">${val}</div></div>`;
+  $('#stats').innerHTML = `
+    ${s('Total invoices', invoices.length)}
+    ${s('Paid', money(stats.paid, cur), 'green')}
+    ${s('Pending', money(stats.pending, cur), 'blue')}
+    ${s('Overdue', money(stats.overdue, cur), 'red')}
+    ${s('Draft', money(stats.draft, cur), 'amber')}`;
+
+  renderChart(invoices);
+
+  $('#recentBody').innerHTML = invoices.slice(0, 8).map((i) => `
+    <tr onclick="location.href='/invoice?id=${i.id}'">
+      <td class="mono"><b>${i.number}</b></td>
+      <td>${i.customer_name || '—'}</td>
+      <td>${fmtDate(i.issue_date)}</td>
+      <td>${fmtDate(i.due_date)}</td>
+      <td>${money(i.total, i.currency)}</td>
+      <td>${badge(i.status)}</td>
+    </tr>`).join('') || '<tr><td colspan="6" class="empty">No invoices yet — <a href="/invoices/new">create your first</a></td></tr>';
+
+  const ig = meta.integrations;
+  $('#integrations').innerHTML = `
+    <span class="pill">${ig.email ? '✓' : '✗'} Email (SMTP)</span>
+    <span class="pill">${ig.whatsappCloud ? '✓' : '○'} WhatsApp API</span>
+    <span class="pill">${ig.whatsappLink ? '✓' : '✗'} WhatsApp links</span>`;
+})();
+
+function renderChart(invoices) {
+  // group by month from invoice totals (approximation across currencies uses raw sum)
+  const byMonth = {};
+  invoices.forEach((i) => {
+    const m = (i.issue_date || '').slice(0, 7);
+    if (!m) return;
+    byMonth[m] = byMonth[m] || { paid: 0, pending: 0 };
+    if (i.status === 'paid') byMonth[m].paid += i.total;
+    else if (i.status === 'sent' || i.status === 'overdue') byMonth[m].pending += i.total;
+  });
+  const months = Object.keys(byMonth).sort().slice(-6);
+  const max = Math.max(1, ...months.flatMap((m) => [byMonth[m].paid, byMonth[m].pending]));
+  const names = { '01':'Jan','02':'Feb','03':'Mar','04':'Apr','05':'May','06':'Jun','07':'Jul','08':'Aug','09':'Sep','10':'Oct','11':'Nov','12':'Dec' };
+  $('#chart').innerHTML = months.map((m) => {
+    const d = byMonth[m];
+    const hp = Math.max(2, (d.paid / max) * 100), hn = Math.max(2, (d.pending / max) * 100);
+    return `<div class="col">
+      <div class="bar-wrap"><div class="bar paid" style="height:${hp}%" title="Paid ${d.paid.toFixed(0)}"></div></div>
+      <div class="bar-wrap"><div class="bar" style="height:${hn}%" title="Pending ${d.pending.toFixed(0)}"></div></div>
+      <div class="lbl">${names[m.slice(5)] || m} ${m.slice(0,4)}</div>
+    </div>`;
+  }).join('') || '<div class="empty" style="width:100%">No data yet</div>';
+}
+</script>
+</body>
+</html>
