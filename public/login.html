@@ -42,7 +42,7 @@ const signupForm = $('#signupForm');
 const tabLogin = $('#tabLogin');
 const tabSignup = $('#tabSignup');
 
-function setMode(mode) {
+function setMode(mode, updateUrl = true) {
   const isSignup = mode === 'signup';
   loginForm.classList.toggle('hidden', isSignup);
   signupForm.classList.toggle('hidden', !isSignup);
@@ -50,7 +50,9 @@ function setMode(mode) {
   tabSignup.className = isSignup ? 'btn primary' : 'btn ghost';
   $('#authSub').textContent = isSignup ? 'Create an account to get started' : 'Sign in to manage your invoices';
   document.title = isSignup ? 'Sign up — Invoicer' : 'Sign in — Invoicer';
+  if (updateUrl) history.replaceState(null, '', isSignup ? '/signup' : '/login');
 }
+setMode(location.pathname === '/signup' ? 'signup' : 'login', false);
 tabLogin.addEventListener('click', () => setMode('login'));
 tabSignup.addEventListener('click', () => setMode('signup'));
 

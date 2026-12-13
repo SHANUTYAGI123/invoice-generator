@@ -432,7 +432,7 @@ const pages = {
 for (const [route, file] of Object.entries(pages)) {
   app.get(route, requirePage, (req, res) => res.sendFile(path.join(__dirname, 'public', file)));
 }
-app.get('/login', (req, res) => {
+app.get(['/login', '/signup'], (req, res) => {
   currentUser(req).then((u) => {
     if (u) return res.redirect('/');
     res.sendFile(path.join(__dirname, 'public', 'login.html'));

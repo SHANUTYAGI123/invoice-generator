@@ -45,6 +45,7 @@ const params = () => {
 
 async function load() {
   const qs = params();
+  history.replaceState(null, '', '/invoices' + (qs ? '?' + qs : ''));
   $('#exportCsvBtn').href = '/api/invoices/export.csv' + (qs ? '?' + qs : '');
   const { invoices: list } = await api('/api/invoices?' + qs);
   invoices = list;
@@ -88,7 +89,13 @@ $('#search').addEventListener('input', () => { clearTimeout(deb); deb = setTimeo
 $('#statusFilter').addEventListener('change', load);
 $('#refreshBtn').addEventListener('click', load);
 
-(async () => { await initNav('invoices'); await load(); })();
+(async () => {
+  await initNav('invoices');
+  const sp = new URLSearchParams(location.search);
+  if (sp.get('q')) $('#search').value = sp.get('q');
+  if (sp.get('status')) $('#statusFilter').value = sp.get('status');
+  await load();
+})();
 </script>
 </body>
 </html>
