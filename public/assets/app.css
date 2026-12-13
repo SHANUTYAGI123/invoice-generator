@@ -195,6 +195,7 @@ table.items tbody tr:hover { background: #fafbff; }
 
 /* ---------- modal ---------- */
 .modal { position: fixed; inset: 0; background: rgba(15,23,42,.5); backdrop-filter: blur(3px); display: flex; align-items: center; justify-content: center; z-index: 100; padding: 16px; }
+.hidden { display: none !important; }
 .modal.hidden { display: none; }
 .modal-box { background: #fff; border-radius: 16px; max-width: 540px; width: 100%; max-height: 85vh; overflow: auto; padding: 26px; box-shadow: 0 25px 60px rgba(0,0,0,.3); }
 .modal-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; }
