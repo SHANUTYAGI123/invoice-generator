@@ -36,9 +36,12 @@ async function load() {
   const c = inv.customer || {}, b = inv.business || {};
   $('#detailCard').innerHTML = `
     <div class="inv-head">
-      <div>
-        <h2 style="font-size:20px">${b.name || 'Business'}</h2>
-        <div class="muted">${[b.address, b.phone, b.email, b.gst && 'GST: ' + b.gst].filter(Boolean).join('<br>')}</div>
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        ${b.logo ? `<img src="${b.logo}" alt="Logo" style="max-height:52px;max-width:96px;object-fit:contain">` : ''}
+        <div>
+          <h2 style="font-size:20px">${b.name || 'Business'}</h2>
+          <div class="muted">${[b.address, b.phone, b.email, b.gst && 'GST: ' + b.gst].filter(Boolean).join('<br>')}</div>
+        </div>
       </div>
       <div style="text-align:right">
         <div style="font-size:26px;font-weight:800;color:var(--blue)">${money(inv.total, inv.currency)}</div>

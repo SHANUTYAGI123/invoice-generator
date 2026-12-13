@@ -94,6 +94,29 @@ async function seed() {
 }
 
 // ---------- auth ----------
+app.post('/api/auth/signup', wrap(async (req, res) => {
+  const { name, email, password } = req.body || {};
+  const cleanName = String(name || '').trim();
+  const cleanEmail = String(email || '').trim().toLowerCase();
+  if (!cleanName) return res.status(400).json({ error: 'Name is required' });
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) return res.status(400).json({ error: 'Valid email is required' });
+  if (typeof password !== 'string' || password.length < 6) {
+    return res.status(400).json({ error: 'Password must be at least 6 characters' });
+  }
+  if (await col('users').findOne({ email: cleanEmail })) {
+    return res.status(409).json({ error: 'An account with this email already exists' });
+  }
+  const { insertedId } = await col('users').insertOne({
+    email: cleanEmail,
+    name: cleanName,
+    pass_hash: hashPassword(password),
+    created_at: new Date().toISOString(),
+  });
+  const user = await col('users').findOne({ _id: insertedId });
+  await createSession(user._id, res);
+  res.status(201).json({ user: publicUser(user) });
+}));
+
 app.post('/api/auth/login', wrap(async (req, res) => {
   const { email, password } = req.body || {};
   const user = await col('users').findOne({ email: String(email || '').toLowerCase() });

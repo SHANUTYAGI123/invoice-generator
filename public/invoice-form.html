@@ -6,9 +6,9 @@
 <title>New Invoice — Invoicer</title>
 <link rel="stylesheet" href="/assets/app.css?v=3">
 <style>
-  .layout { display: grid; grid-template-columns: 1fr 320px; gap: 24px; align-items: start; }
+  .layout { display: grid; grid-template-columns: 1fr 340px; gap: 24px; align-items: start; }
   @media (max-width: 960px) { .layout { grid-template-columns: 1fr; } }
-  .side { position: sticky; top: 24px; }
+  .side { position: sticky; top: 24px; min-width: 0; }
 
   .section { margin-bottom: 28px; }
   .section-title {
@@ -19,13 +19,15 @@
   .section-title .right { float: right; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--muted); font-size: 12px; }
 
   .fgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+  .fgrid > * { min-width: 0; }
   .fgrid .full { grid-column: 1 / -1; }
   .fgrid.three { grid-template-columns: 1fr 1fr 1fr; }
   @media (max-width: 640px) { .fgrid, .fgrid.three { grid-template-columns: 1fr; } }
   .fgrid label { margin-bottom: 0; }
   .flabel { font-size: 11.5px; font-weight: 600; color: var(--muted); display: block; margin-bottom: 5px; }
   .flabel .req { color: var(--red); }
-  .fin { width: 100%; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 9px; font-size: 14px; font-family: inherit; background: #fff; transition: border-color .15s, box-shadow .15s; }
+  .fin { width: 100%; min-width: 0; box-sizing: border-box; padding: 10px 12px; border: 1.5px solid var(--border); border-radius: 9px; font-size: 14px; font-family: inherit; background: #fff; transition: border-color .15s, box-shadow .15s; }
+  input[type="date"].fin { padding: 9px 8px; font-size: 13px; }
   .fin:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(99,102,241,.12); }
   .fin::placeholder { color: #b6c0cf; }
 
@@ -125,7 +127,7 @@
       <div class="side">
         <div class="summary">
           <h3>Invoice</h3>
-          <div class="fgrid" style="grid-template-columns:1fr 1fr;gap:12px">
+          <div class="fgrid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px">
             <div><span class="flabel">Issue date</span><input class="fin" type="date" name="issue_date"></div>
             <div><span class="flabel">Due date</span><input class="fin" type="date" name="due_date"></div>
           </div>
@@ -163,6 +165,14 @@
               <div><span class="flabel">Email</span><input class="fin" name="biz_email" type="email"></div>
             </div>
             <div><span class="flabel">GST / Tax ID</span><input class="fin" name="biz_gst"></div>
+            <div>
+              <span class="flabel">Firm Logo (PNG/JPG, max 500KB)</span>
+              <input class="fin" type="file" id="bizLogoFile" accept="image/png,image/jpeg" style="padding:7px">
+              <div style="display:flex;align-items:center;gap:8px;margin-top:6px">
+                <img id="bizLogoPreview" alt="Firm logo" style="max-height:42px;max-width:110px;display:none;border:1px solid #e2e8f0;border-radius:6px;padding:2px">
+                <button type="button" class="btn ghost small" id="bizLogoRemove" style="display:none">Remove</button>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -262,7 +272,7 @@ async function buildBody() {
     currency: fd.get('currency'), issue_date: fd.get('issue_date'), due_date: fd.get('due_date') || null,
     discount: parseFloat(fd.get('discount')) || 0, payment_link: fd.get('payment_link') || null,
     notes: fd.get('notes'),
-    business: { name: fd.get('biz_name'), address: fd.get('biz_address'), phone: fd.get('biz_phone'), email: fd.get('biz_email'), gst: fd.get('biz_gst') },
+    business: { name: fd.get('biz_name'), address: fd.get('biz_address'), phone: fd.get('biz_phone'), email: fd.get('biz_email'), gst: fd.get('biz_gst'), logo: bizLogoData },
     customer: { name: fd.get('cust_name'), email: fd.get('cust_email'), phone: fd.get('cust_phone'), address: fd.get('cust_address'), gst: fd.get('cust_gst') },
     items: collectItems(),
   };
@@ -313,12 +323,30 @@ $('#quickCustForm').addEventListener('submit', async (e) => {
   } catch (err) { toast(err.message, true); }
 });
 
+let bizLogoData = '';
+function syncBizLogo(val) {
+  bizLogoData = val || '';
+  const img = $('#bizLogoPreview'), btn = $('#bizLogoRemove');
+  if (bizLogoData) { img.src = bizLogoData; img.style.display = 'block'; btn.style.display = 'inline-block'; }
+  else { img.removeAttribute('src'); img.style.display = 'none'; btn.style.display = 'none'; }
+}
+$('#bizLogoFile').addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  if (file.size > 500 * 1024) { toast('Logo must be under 500KB', true); e.target.value = ''; return; }
+  const reader = new FileReader();
+  reader.onload = () => syncBizLogo(reader.result);
+  reader.readAsDataURL(file);
+});
+$('#bizLogoRemove').addEventListener('click', () => { $('#bizLogoFile').value = ''; syncBizLogo(''); });
+
 (async () => {
   await initNav(editId ? 'invoices' : 'new');
   meta = await getMeta();
   $('#currencySel').innerHTML = currencyOptions(meta.defaultCurrency);
   set('biz_name', meta.business.name); set('biz_address', meta.business.address);
   set('biz_phone', meta.business.phone); set('biz_email', meta.business.email); set('biz_gst', meta.business.gst);
+  syncBizLogo(meta.business.logo);
   set('issue_date', new Date().toISOString().slice(0, 10));
   form.payment_link.value = meta.defaultPaymentLink || '';
 
@@ -341,6 +369,7 @@ $('#quickCustForm').addEventListener('submit', async (e) => {
     form.payment_link.value = inv.payment_link || '';
     set('notes', inv.notes);
     Object.entries(inv.business || {}).forEach(([k, v]) => set('biz_' + k, v));
+    syncBizLogo(inv.business?.logo);
     Object.entries(inv.customer || {}).forEach(([k, v]) => set('cust_' + k, v));
     $('#itemsBody').innerHTML = '';
     (inv.items || []).forEach(addItemRow);
