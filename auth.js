@@ -8,6 +8,7 @@ function hashPassword(password, salt = crypto.randomBytes(16).toString('hex')) {
 }
 
 function verifyPassword(password, stored) {
+  if (typeof password !== 'string' || !password) return false;
   const [salt, hash] = String(stored || '').split(':');
   if (!salt || !hash) return false;
   const test = crypto.scryptSync(password, salt, 64);

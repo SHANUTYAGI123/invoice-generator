@@ -34,11 +34,12 @@ async function envBusiness() {
 }
 
 function computeTotals(body) {
+  const nonNeg = (v) => Math.max(0, Number(v) || 0);
   const items = (body.items || []).map((it) => ({
     description: String(it.description || '').trim(),
-    quantity: Number(it.quantity) || 0,
-    rate: Number(it.rate) || 0,
-    taxPercent: Number(it.taxPercent) || 0,
+    quantity: nonNeg(it.quantity),
+    rate: nonNeg(it.rate),
+    taxPercent: nonNeg(it.taxPercent),
   })).filter((it) => it.description);
   let subtotal = 0, taxTotal = 0;
   for (const it of items) {
@@ -48,8 +49,14 @@ function computeTotals(body) {
   }
   subtotal = round2(subtotal);
   taxTotal = round2(taxTotal);
-  const discount = round2(Number(body.discount) || 0);
-  return { items, subtotal, tax_total: round2(taxTotal), total: round2(subtotal + taxTotal - discount), discount };
+  const discount = round2(nonNeg(body.discount));
+  return {
+    items,
+    subtotal,
+    tax_total: taxTotal,
+    total: round2(Math.max(0, subtotal + taxTotal - discount)),
+    discount,
+  };
 }
 
 async function log(invoiceId, action, detail) {
@@ -200,12 +207,19 @@ app.get('/api/invoices/:id/pdf', requireAuth, wrap(async (req, res) => {
 }));
 
 app.patch('/api/invoices/:id/status', requireAuth, wrap(async (req, res) => {
+  const existing = await invoices.get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Not found' });
   const { status, payment_method, payment_date } = req.body || {};
   const allowed = ['draft', 'sent', 'paid', 'overdue', 'cancelled'];
   if (!allowed.includes(status)) return res.status(400).json({ error: `status must be one of ${allowed.join(', ')}` });
   const $set = { status, updated_at: new Date().toISOString() };
-  if (payment_method) $set.payment_method = payment_method;
-  if (payment_date || status === 'paid') $set.payment_date = payment_date || new Date().toISOString().slice(0, 10);
+  if (status === 'paid') {
+    $set.payment_method = payment_method || existing.payment_method || null;
+    $set.payment_date = payment_date || new Date().toISOString().slice(0, 10);
+  } else {
+    $set.payment_method = null;
+    $set.payment_date = null;
+  }
   await col('invoices').updateOne({ _id: safeId(req.params.id) }, { $set });
   const inv = await invoices.get(req.params.id);
   await log(inv.id, 'status', `Status → ${status}${payment_method ? ` (${payment_method})` : ''}`);
@@ -213,6 +227,8 @@ app.patch('/api/invoices/:id/status', requireAuth, wrap(async (req, res) => {
 }));
 
 app.patch('/api/invoices/:id/payment-link', requireAuth, wrap(async (req, res) => {
+  const existing = await invoices.get(req.params.id);
+  if (!existing) return res.status(404).json({ error: 'Not found' });
   await col('invoices').updateOne({ _id: safeId(req.params.id) },
     { $set: { payment_link: req.body?.payment_link || null, updated_at: new Date().toISOString() } });
   res.json(await invoices.get(req.params.id));
@@ -260,14 +276,17 @@ app.post('/api/customers', requireAuth, wrap(async (req, res) => {
 }));
 app.patch('/api/customers/:id', requireAuth, wrap(async (req, res) => {
   const c = req.body || {};
-  await col('customers').updateOne({ _id: safeId(req.params.id) }, { $set: {
-    name: c.name?.trim() || '', email: c.email || null, phone: c.phone || null,
+  if (!c.name?.trim()) return res.status(400).json({ error: 'Name is required' });
+  const result = await col('customers').updateOne({ _id: safeId(req.params.id) }, { $set: {
+    name: c.name.trim(), email: c.email || null, phone: c.phone || null,
     address: c.address || null, gst: c.gst || null,
   } });
+  if (!result.matchedCount) return res.status(404).json({ error: 'Not found' });
   res.json(await col('customers').findOne({ _id: safeId(req.params.id) }));
 }));
 app.delete('/api/customers/:id', requireAuth, wrap(async (req, res) => {
-  await col('customers').deleteOne({ _id: safeId(req.params.id) });
+  const result = await col('customers').deleteOne({ _id: safeId(req.params.id) });
+  if (!result.deletedCount) return res.status(404).json({ error: 'Not found' });
   res.json({ ok: true });
 }));
 
@@ -319,8 +338,12 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3000;
-(async () => {
-  await connect();
-  await seed();
-  app.listen(PORT, () => console.log(`Invoice generator running at http://localhost:${PORT} (MongoDB: ${process.env.MONGODB_DB || 'invoicer'})`));
-})().catch((e) => { console.error('Failed to start:', e); process.exit(1); });
+if (require.main === module) {
+  (async () => {
+    await connect();
+    await seed();
+    app.listen(PORT, () => console.log(`Invoice generator running at http://localhost:${PORT} (MongoDB: ${process.env.MONGODB_DB || 'invoicer'})`));
+  })().catch((e) => { console.error('Failed to start:', e); process.exit(1); });
+}
+
+module.exports = { app, computeTotals };
