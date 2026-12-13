@@ -52,6 +52,13 @@ async function envBusiness() {
   };
 }
 
+async function withFallbackLogo(inv) {
+  if (!inv || inv.business?.logo) return inv;
+  const biz = await envBusiness();
+  if (!biz.logo) return inv;
+  return { ...inv, business: { ...(inv.business || {}), logo: biz.logo } };
+}
+
 function computeTotals(body) {
   const nonNeg = (v) => Math.max(0, Number(v) || 0);
   const items = (body.items || []).map((it) => ({
@@ -253,7 +260,7 @@ app.delete('/api/invoices/:id', requireAuth, wrap(async (req, res) => {
 app.get('/api/invoices/:id/pdf', requireAuth, wrap(async (req, res) => {
   const inv = await invoices.get(req.params.id);
   if (!inv) return res.status(404).json({ error: 'Not found' });
-  invoicePdf(inv, res);
+  invoicePdf(await withFallbackLogo(inv), res);
 }));
 
 app.patch('/api/invoices/:id/status', requireAuth, wrap(async (req, res) => {
@@ -307,7 +314,7 @@ app.get('/api/public/invoices/:token', wrap(async (req, res) => {
 app.get('/api/public/invoices/:token/pdf', wrap(async (req, res) => {
   const doc = await col('invoices').findOne({ share_token: String(req.params.token || '') });
   if (!doc) return res.status(404).json({ error: 'Invoice not found' });
-  invoicePdf(toInvoice(doc), res);
+  invoicePdf(await withFallbackLogo(toInvoice(doc)), res);
 }));
 
 app.post('/api/invoices/:id/send', requireAuth, wrap(async (req, res) => {
@@ -315,7 +322,7 @@ app.post('/api/invoices/:id/send', requireAuth, wrap(async (req, res) => {
   if (!inv) return res.status(404).json({ error: 'Not found' });
   const channel = req.body?.channel || 'both';
   const results = {};
-  const pdfBuffer = await invoicePdfBuffer(inv);
+  const pdfBuffer = await invoicePdfBuffer(await withFallbackLogo(inv));
   if (channel === 'email' || channel === 'both') {
     try { await sendInvoiceEmail(inv, pdfBuffer); results.email = { ok: true }; }
     catch (e) { results.email = { ok: false, error: e.message }; }
