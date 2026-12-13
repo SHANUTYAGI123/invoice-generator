@@ -9,10 +9,20 @@ function buildDoc(inv) {
   const c = inv.customer || {};
 
   // Header
-  doc.fontSize(22).fillColor('#1a56db').text(b.name || 'Business', 50, 50);
+  let headerX = 50;
+  if (typeof b.logo === 'string' && b.logo.startsWith('data:image/')) {
+    try {
+      const base64 = b.logo.split(',')[1];
+      if (base64) {
+        doc.image(Buffer.from(base64, 'base64'), 50, 48, { fit: [56, 56] });
+        headerX = 116;
+      }
+    } catch { /* ignore invalid logo */ }
+  }
+  doc.fontSize(22).fillColor('#1a56db').text(b.name || 'Business', headerX, 50, { width: 270 });
   doc.fontSize(9).fillColor('#555')
-    .text(b.address || '', 50, 78)
-    .text([b.phone && `Phone: ${b.phone}`, b.email && `Email: ${b.email}`, b.gst && `GST: ${b.gst}`].filter(Boolean).join('   '), 50, 92);
+    .text(b.address || '', headerX, 78, { width: 270 })
+    .text([b.phone && `Phone: ${b.phone}`, b.email && `Email: ${b.email}`, b.gst && `GST: ${b.gst}`].filter(Boolean).join('   '), headerX, 92, { width: 270 });
 
   doc.fillColor('#111').fontSize(20).text('INVOICE', 400, 50, { align: 'right' });
   doc.fontSize(10).fillColor('#555')

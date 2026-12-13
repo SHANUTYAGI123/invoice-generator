@@ -1,15 +1,17 @@
 require('dotenv').config();
 const path = require('path');
+const crypto = require('crypto');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const { connect, col, toInvoice, nextNumber, invoices, safeId } = require('./db');
 const { invoicePdf, invoicePdfBuffer } = require('./pdf');
 const { sendInvoiceEmail, isConfigured: smtpConfigured } = require('./email');
 const { sendInvoiceWhatsApp } = require('./whatsapp');
+const { getReminderSettings, runDueReminders, DEFAULT_REMINDERS } = require('./reminders');
 const { hashPassword, verifyPassword, createSession, destroySession, currentUser, requireAuth, requirePage, publicUser } = require('./auth');
 
 const app = express();
-app.use(express.json({ limit: '1mb' }));
+app.use(express.json({ limit: '2mb' }));
 app.use(cookieParser());
 app.use(express.static(path.join(__dirname, 'public')));
 
@@ -21,6 +23,22 @@ const CURRENCIES = [
 
 const round2 = (n) => Math.round(n * 100) / 100;
 
+function csvCell(v) {
+  const s = String(v ?? '');
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+function invoicesToCsv(list) {
+  const header = ['Number', 'Status', 'Issue Date', 'Due Date', 'Customer', 'Email', 'Phone', 'Currency', 'Subtotal', 'Tax', 'Discount', 'Total', 'Payment Method', 'Payment Date'];
+  const rows = (list || []).map((i) => [
+    i.number, i.status, i.issue_date, i.due_date || '',
+    i.customer?.name || '', i.customer?.email || '', i.customer?.phone || '',
+    i.currency || 'INR', i.subtotal ?? 0, i.tax_total ?? 0, i.discount ?? 0, i.total ?? 0,
+    i.payment_method || '', i.payment_date || '',
+  ].map(csvCell).join(','));
+  return [header.join(','), ...rows].join('\r\n');
+}
+
 async function envBusiness() {
   const saved = await col('settings').findOne({ key: 'business_profile' });
   const base = saved?.value || {};
@@ -30,6 +48,7 @@ async function envBusiness() {
     gst: base.gst || process.env.BUSINESS_GST || '',
     phone: base.phone || process.env.BUSINESS_PHONE || '',
     email: base.email || process.env.BUSINESS_EMAIL || '',
+    logo: base.logo || '',
   };
 }
 
@@ -154,14 +173,22 @@ app.post('/api/invoices', requireAuth, wrap(async (req, res) => {
 app.post('/api/invoices/:id/duplicate', requireAuth, wrap(async (req, res) => {
   const src = await invoices.get(req.params.id);
   if (!src) return res.status(404).json({ error: 'Not found' });
-  const { id, activity, ...rest } = src;
+  const { id, activity, share_token, ...rest } = src;
   const inv = await invoices.insert({
     ...rest, number: await nextNumber(), status: 'draft',
     issue_date: new Date().toISOString().slice(0, 10),
-    payment_method: null, payment_date: null, sent_via: null,
+    payment_method: null, payment_date: null, sent_via: null, share_token: null,
   });
   await log(inv.id, 'created', `Duplicated from ${src.number}`);
   res.status(201).json(inv);
+}));
+
+app.get('/api/invoices/export.csv', requireAuth, wrap(async (req, res) => {
+  const { q, status } = req.query;
+  const list = q || status ? await invoices.search(q, status) : await invoices.list();
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="invoices.csv"');
+  res.send(invoicesToCsv(list));
 }));
 
 app.get('/api/invoices/:id', requireAuth, wrap(async (req, res) => {
@@ -234,6 +261,32 @@ app.patch('/api/invoices/:id/payment-link', requireAuth, wrap(async (req, res) =
   res.json(await invoices.get(req.params.id));
 }));
 
+app.post('/api/invoices/:id/share', requireAuth, wrap(async (req, res) => {
+  const inv = await invoices.get(req.params.id);
+  if (!inv) return res.status(404).json({ error: 'Not found' });
+  let token = inv.share_token;
+  if (!token) {
+    token = crypto.randomBytes(16).toString('hex');
+    await col('invoices').updateOne({ _id: safeId(inv.id) }, { $set: { share_token: token, updated_at: new Date().toISOString() } });
+    await log(inv.id, 'shared', 'Public share link created');
+  }
+  res.json({ token, url: `/share/${token}` });
+}));
+
+app.get('/api/public/invoices/:token', wrap(async (req, res) => {
+  const doc = await col('invoices').findOne({ share_token: String(req.params.token || '') });
+  if (!doc) return res.status(404).json({ error: 'Invoice not found' });
+  const inv = toInvoice(doc);
+  delete inv.share_token;
+  res.json(inv);
+}));
+
+app.get('/api/public/invoices/:token/pdf', wrap(async (req, res) => {
+  const doc = await col('invoices').findOne({ share_token: String(req.params.token || '') });
+  if (!doc) return res.status(404).json({ error: 'Invoice not found' });
+  invoicePdf(toInvoice(doc), res);
+}));
+
 app.post('/api/invoices/:id/send', requireAuth, wrap(async (req, res) => {
   const inv = await invoices.get(req.params.id);
   if (!inv) return res.status(404).json({ error: 'Not found' });
@@ -297,9 +350,11 @@ app.get('/api/settings', requireAuth, wrap(async (req, res) => {
 }));
 app.put('/api/settings/business', requireAuth, wrap(async (req, res) => {
   const b = req.body || {};
+  const logo = typeof b.logo === 'string' && /^data:image\/(png|jpeg|jpg);base64,[A-Za-z0-9+/=]+$/.test(b.logo)
+    ? b.logo : '';
   await col('settings').updateOne({ key: 'business_profile' }, { $set: { value: {
     name: b.name || '', address: b.address || '', gst: b.gst || '',
-    phone: b.phone || '', email: b.email || '',
+    phone: b.phone || '', email: b.email || '', logo,
   } } }, { upsert: true });
   res.json({ business: await envBusiness() });
 }));
@@ -310,6 +365,29 @@ app.post('/api/settings/password', requireAuth, wrap(async (req, res) => {
   if (!next || next.length < 6) return res.status(400).json({ error: 'New password must be at least 6 characters' });
   await col('users').updateOne({ _id: user._id }, { $set: { pass_hash: hashPassword(next) } });
   res.json({ ok: true });
+}));
+
+app.get('/api/settings/reminders', requireAuth, wrap(async (req, res) => {
+  res.json(await getReminderSettings());
+}));
+
+app.put('/api/settings/reminders', requireAuth, wrap(async (req, res) => {
+  const b = req.body || {};
+  const current = await getReminderSettings();
+  const channel = ['email', 'whatsapp', 'both'].includes(b.channel) ? b.channel : DEFAULT_REMINDERS.channel;
+  const value = {
+    ...current,
+    enabled: Boolean(b.enabled),
+    channel,
+    daysAfterDue: Math.max(0, Math.min(90, Number(b.daysAfterDue) || 0)),
+    cooldownDays: Math.max(1, Math.min(90, Number(b.cooldownDays) || 7)),
+  };
+  await col('settings').updateOne({ key: 'reminders' }, { $set: { value } }, { upsert: true });
+  res.json(value);
+}));
+
+app.post('/api/reminders/run', requireAuth, wrap(async (req, res) => {
+  res.json(await runDueReminders({ force: true }));
 }));
 
 // ---------- pages ----------
@@ -330,6 +408,7 @@ app.get('/login', (req, res) => {
     res.sendFile(path.join(__dirname, 'public', 'login.html'));
   });
 });
+app.get('/share/:token', (req, res) => res.sendFile(path.join(__dirname, 'public', 'share.html')));
 app.get('*', (req, res) => res.redirect('/'));
 
 app.use((err, req, res, next) => {
@@ -343,7 +422,9 @@ if (require.main === module) {
     await connect();
     await seed();
     app.listen(PORT, () => console.log(`Invoice generator running at http://localhost:${PORT} (MongoDB: ${process.env.MONGODB_DB || 'invoicer'})`));
+    setTimeout(() => runDueReminders().catch((e) => console.error('Reminder error:', e.message)), 15000).unref();
+    setInterval(() => runDueReminders().catch((e) => console.error('Reminder error:', e.message)), 6 * 3600 * 1000).unref();
   })().catch((e) => { console.error('Failed to start:', e); process.exit(1); });
 }
 
-module.exports = { app, computeTotals };
+module.exports = { app, computeTotals, invoicesToCsv };

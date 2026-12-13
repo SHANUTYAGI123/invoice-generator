@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Invoice</title>
+<link rel="stylesheet" href="/assets/app.css?v=2">
+</head>
+<body>
+<div class="wrap" style="max-width:860px;margin:24px auto">
+  <div class="page-title">
+    <span id="invTitle">Invoice</span>
+    <span id="invBadge"></span>
+    <span style="margin-left:auto" class="flex">
+      <a class="btn primary hidden" id="payBtn" href="#" target="_blank">Pay Now</a>
+      <a class="btn ghost" id="pdfBtn" href="#" target="_blank">Download PDF</a>
+    </span>
+  </div>
+  <div class="card" id="detailCard"><div class="empty">Loading…</div></div>
+</div>
+<script>
+const token = location.pathname.split('/').pop();
+const money = (n, cur = 'INR') => new Intl.NumberFormat('en-IN', { style: 'currency', currency: cur }).format(n || 0);
+const fmtDate = (d) => d ? new Date(d).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+(async () => {
+  const res = await fetch(`/api/public/invoices/${encodeURIComponent(token)}`);
+  if (!res.ok) {
+    document.getElementById('detailCard').innerHTML = '<div class="empty">Invoice link is invalid or expired.</div>';
+    return;
+  }
+  const inv = await res.json();
+  document.title = `Invoice ${inv.number}`;
+  document.getElementById('invTitle').textContent = inv.number;
+  document.getElementById('invBadge').innerHTML = `<span class="badge ${esc(inv.status)}">${esc(inv.status)}</span>`;
+  document.getElementById('pdfBtn').href = `/api/public/invoices/${encodeURIComponent(token)}/pdf`;
+  if (inv.payment_link && inv.status !== 'paid') {
+    const pb = document.getElementById('payBtn');
+    pb.href = inv.payment_link;
+    pb.classList.remove('hidden');
+  }
+
+  const c = inv.customer || {}, b = inv.business || {};
+  document.getElementById('detailCard').innerHTML = `
+    <div class="inv-head">
+      <div style="display:flex;gap:12px;align-items:flex-start">
+        ${b.logo ? `<img src="${esc(b.logo)}" alt="Logo" style="max-height:52px;max-width:96px;object-fit:contain">` : ''}
+        <div>
+          <h2 style="font-size:20px">${esc(b.name || 'Business')}</h2>
+          <div class="muted">${[b.address, b.phone, b.email, b.gst && 'GST: ' + b.gst].filter(Boolean).map(esc).join('<br>')}</div>
+        </div>
+      </div>
+      <div style="text-align:right">
+        <div style="font-size:26px;font-weight:800;color:var(--blue)">${money(inv.total, inv.currency)}</div>
+        <div class="muted">Issued ${fmtDate(inv.issue_date)} · Due ${fmtDate(inv.due_date)}</div>
+      </div>
+    </div>
+
+    <div class="inv-meta">
+      <div><h4>Bill To</h4><b>${esc(c.name || '—')}</b><br>
+        <span class="muted">${[c.address, c.phone && 'Ph: ' + c.phone, c.email, c.gst && 'GST: ' + c.gst].filter(Boolean).map(esc).join('<br>')}</span></div>
+      <div><h4>Payment</h4>
+        ${inv.payment_link ? `<a href="${esc(inv.payment_link)}" target="_blank">${esc(inv.payment_link)}</a><br>` : ''}
+        ${inv.payment_method ? `<span class="muted">Paid via ${esc(inv.payment_method)} on ${esc(inv.payment_date || '')}</span>` : '<span class="muted">Pending payment</span>'}
+      </div>
+    </div>
+
+    <table class="items">
+      <thead><tr><th>Description</th><th>Qty</th><th>Rate</th><th>Tax %</th><th style="text-align:right">Amount</th></tr></thead>
+      <tbody>${(inv.items || []).map((i) => `
+        <tr><td>${esc(i.description)}</td><td>${esc(i.quantity)}</td><td>${money(i.rate, inv.currency)}</td>
+        <td>${esc(i.taxPercent)}%</td><td style="text-align:right"><b>${money(i.quantity * i.rate, inv.currency)}</b></td></tr>`).join('')}
+      </tbody>
+    </table>
+
+    <div class="totals">
+      <div>Subtotal: <b>${money(inv.subtotal, inv.currency)}</b></div>
+      <div>Tax: <b>${money(inv.tax_total, inv.currency)}</b></div>
+      ${inv.discount ? `<div>Discount: <b>−${money(inv.discount, inv.currency)}</b></div>` : ''}
+      <div class="grand">Total: ${money(inv.total, inv.currency)}</div>
+    </div>
+    ${inv.notes ? `<p class="muted">Notes: ${esc(inv.notes)}</p>` : ''}`;
+})();
+</script>
+</body>
+</html>

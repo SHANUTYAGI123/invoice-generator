@@ -13,6 +13,7 @@
     <span id="invBadge"></span>
     <span style="margin-left:auto" class="flex">
       <a class="btn ghost" href="/invoices">← Invoices</a>
+      <button class="btn ghost" type="button" onclick="shareLink()">🔗 Share Link</button>
       <a class="btn ghost" id="pdfBtn" href="#" target="_blank">PDF</a>
     </span>
   </div>
@@ -127,6 +128,20 @@ async function setStatusPrompt() {
 async function savePayLink() {
   try { await api(`/api/invoices/${id}/payment-link`, { method: 'PATCH', body: { payment_link: $('#payLink').value || null } }); toast('Saved'); load(); }
   catch (e) { toast(e.message, true); }
+}
+
+async function shareLink() {
+  try {
+    const { url } = await api(`/api/invoices/${id}/share`, { method: 'POST' });
+    const full = `${location.origin}${url}`;
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(full);
+      toast('Share link copied to clipboard');
+    } else {
+      prompt('Copy share link:', full);
+    }
+    load();
+  } catch (e) { toast(e.message, true); }
 }
 
 async function duplicate() {

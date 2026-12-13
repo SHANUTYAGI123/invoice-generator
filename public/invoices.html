@@ -22,6 +22,7 @@
         <option>overdue</option><option>cancelled</option>
       </select>
       <button class="btn ghost" id="refreshBtn">Refresh</button>
+      <a class="btn ghost" id="exportCsvBtn" href="/api/invoices/export.csv">Export CSV</a>
     </div>
     <table class="list">
       <thead><tr>
@@ -43,7 +44,9 @@ const params = () => {
 };
 
 async function load() {
-  const { invoices: list } = await api('/api/invoices?' + params());
+  const qs = params();
+  $('#exportCsvBtn').href = '/api/invoices/export.csv' + (qs ? '?' + qs : '');
+  const { invoices: list } = await api('/api/invoices?' + qs);
   invoices = list;
   $('#tbody').innerHTML = list.map((i) => `
     <tr data-id="${i.id}">
