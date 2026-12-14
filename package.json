@@ -2,7 +2,21 @@
   "name": "invoice-generator",
   "version": "1.0.0",
   "description": "Invoice generator with WhatsApp/email delivery and payment tracking",
+  "homepage": "https://github.com/SHANUTYAGI123/invoice-generator#readme",
+  "bugs": {
+    "url": "https://github.com/SHANUTYAGI123/invoice-generator/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/SHANUTYAGI123/invoice-generator.git"
+  },
+  "license": "ISC",
+  "author": "",
+  "type": "commonjs",
   "main": "server.js",
+  "directories": {
+    "test": "test"
+  },
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
@@ -15,5 +29,6 @@
     "mongodb": "^6.22.0",
     "nodemailer": "^6.9.16",
     "pdfkit": "^0.17.1"
-  }
+  },
+  "devDependencies": {}
 }
